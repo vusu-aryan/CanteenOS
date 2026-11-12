@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Liberty's CanteenOS</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <header class="masthead">
+    <div class="shell top">
+      <div class="brand"><span class="mark" aria-hidden="true"><i></i><i></i><i></i></span>CanteenOS</div>
+      <nav aria-label="Demo views">
+        <button type="button" data-view="student" aria-current="page">Student</button>
+        <button type="button" data-view="staff">Staff</button>
+      </nav>
+    </div>
+  </header>
+  <main class="shell">
+    <section id="student" aria-labelledby="student-title">
+      <div class="page-title"><h1 id="student-title" tabindex="-1">What’s for lunch?</h1><p>Pick a meal and pay in cash when you get it.</p></div>
+      <form id="order-form" class="split">
+        <fieldset><legend>Today’s menu</legend><div id="menu"></div></fieldset>
+        <section class="slip" aria-labelledby="slip-title">
+          <h2 id="slip-title">Your order</h2>
+          <div class="line" id="selection" aria-live="polite"><span>Choose a meal</span><strong>—</strong></div>
+          <label for="student-name">Name staff will call</label>
+          <input id="student-name" name="studentName" placeholder="e.g. Maya T." required maxlength="60">
+          <button class="primary wide" type="submit">Place demo order <span aria-hidden="true">→</span></button>
+        </section>
+      </form>
+      <section class="slip receipt" id="receipt" aria-labelledby="receipt-title" hidden>
+        <h2 id="receipt-title" tabindex="-1">Order written down.</h2>
+        <div class="line"><span id="receipt-name"></span><strong id="receipt-price"></strong></div>
+        <p id="receipt-payment"></p>
+        <div class="actions"><button class="primary" data-view="staff">See it on the staff list <span aria-hidden="true">→</span></button><button class="quiet" id="new-order">Start another order</button></div>
+      </section>
+    </section>
+    <section id="staff" aria-labelledby="staff-title" hidden>
+      <div class="page-title"><h1 id="staff-title" tabindex="-1">Lunch notepad</h1><p>Find the name. Tick payment when you receive the cash.</p></div>
+      <div class="split staff-layout">
+        <section aria-labelledby="list-title">
+          <div class="list-head"><h2 id="list-title">Lunch orders</h2><label class="visually-hidden" for="search">Find a name</label><input id="search" type="search" placeholder="Find a name"></div>
+          <div id="orders"></div>
+        </section>
+        <section class="slip" aria-labelledby="detail-title">
+          <h2 id="detail-title" tabindex="-1">Order details</h2>
+          <div id="detail"></div>
+        </section>
+      </div>
+      <details class="slip ingredients" id="ingredients">
+        <summary>Ingredients &amp; restock</summary>
+        <p>Enter what’s on hand to see how much to request. The ingredients and targets below are examples for the walkthrough.</p>
+        <form id="stock-form">
+          <div id="stock-list"></div>
+          <button class="primary" type="submit">Prepare restock request</button>
+          <p id="stock-feedback" role="status"></p>
+          <div id="request" hidden>
+            <label for="request-text">Message for whoever orders supplies</label>
+            <textarea id="request-text" rows="6" readonly></textarea>
+            <button class="outline" type="button" id="copy-request">Copy request</button>
+            <span id="copy-feedback" role="status"></span>
+          </div>
+        </form>
+      </details>
+    </section>
+    <footer><span>Walkthrough demo · Use a sample name<br>Orders and payments are simulated.</span><button class="quiet" id="reset">Reset demo</button></footer>
+  </main>
+  <div id="announcement" class="visually-hidden" role="status"></div>
+</body>
+</html>
