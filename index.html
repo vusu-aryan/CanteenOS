@@ -19,39 +19,45 @@
   </header>
   <main class="shell">
     <section id="student" aria-labelledby="student-title">
-      <div class="page-title"><h1 id="student-title" tabindex="-1">What’s for lunch?</h1><p>Pick a meal and pay in cash when you get it.</p></div>
-      <form id="order-form" class="split">
-        <fieldset><legend>Today’s menu</legend><div id="menu"></div></fieldset>
-        <section class="slip" aria-labelledby="slip-title">
-          <h2 id="slip-title">Your order</h2>
-          <div class="line" id="selection" aria-live="polite"><span>Choose a meal</span><strong>—</strong></div>
-          <label for="student-name">Name staff will call</label>
-          <input id="student-name" name="studentName" placeholder="e.g. Maya T." required maxlength="60">
-          <button class="primary wide" type="submit">Place demo order <span aria-hidden="true">→</span></button>
-        </section>
-      </form>
+      <div class="paper">
+        <h1 id="student-title" tabindex="-1">Lunch order slip</h1>
+        <form id="order-form">
+          <div id="choose">
+            <p class="intro">Fill in the quantities you want.</p>
+            <table class="ledger">
+              <thead><tr><th>Meal</th><th>Each</th><th>Qty</th><th>Amount</th></tr></thead>
+              <tbody id="menu"></tbody>
+            </table>
+            <div class="bottom"><strong id="total">¥0</strong><button class="primary" id="review" type="button" disabled>Review slip →</button></div>
+          </div>
+          <section id="review-panel" hidden>
+            <p class="intro">Check your slip and add the name staff should call.</p>
+            <div class="line" id="selection"><span></span><strong></strong></div>
+            <label for="student-name">Name for pickup</label>
+            <input id="student-name" type="text" required maxlength="60" disabled placeholder="e.g. Maya T.">
+            <div class="bottom"><button type="button" id="edit">Edit meals</button><button class="primary" type="submit">Place demo order →</button></div>
+          </section>
+          <p id="cart-feedback" role="status"></p>
+        </form>
       <section class="slip receipt" id="receipt" aria-labelledby="receipt-title" hidden>
         <h2 id="receipt-title" tabindex="-1">Order written down.</h2>
         <div class="line"><span id="receipt-name"></span><strong id="receipt-price"></strong></div>
         <p id="receipt-payment"></p>
-        <div class="actions"><button class="primary" data-view="staff">See it on the staff list <span aria-hidden="true">→</span></button><button class="quiet" id="new-order">Start another order</button></div>
+        <div class="actions"><button class="primary" data-view="staff">See it on the service board <span aria-hidden="true">→</span></button><button class="quiet" id="new-order">Start another order</button></div>
       </section>
+      </div>
     </section>
     <section id="staff" aria-labelledby="staff-title" hidden>
-      <div class="page-title"><h1 id="staff-title" tabindex="-1">Lunch notepad</h1><p>Find the name. Tick payment when you receive the cash.</p></div>
-      <div class="split staff-layout">
-        <section aria-labelledby="list-title">
-          <div class="list-head"><h2 id="list-title">Lunch orders</h2><label class="visually-hidden" for="search">Find a name</label><input id="search" type="search" placeholder="Find a name"></div>
-          <div id="orders"></div>
-        </section>
-        <section class="slip" aria-labelledby="detail-title">
-          <h2 id="detail-title" tabindex="-1">Order details</h2>
-          <div id="detail"></div>
-        </section>
+      <div class="paper">
+        <h1 id="staff-title" tabindex="-1">Lunch service</h1>
+        <p class="intro">Follow each slip from payment to collection.</p>
+        <label class="visually-hidden" for="search">Find a student by name</label>
+        <input id="search" type="search" placeholder="Find a name">
+        <div class="lanes" id="orders"></div>
       </div>
       <details class="slip ingredients" id="ingredients">
         <summary>Ingredients &amp; restock</summary>
-        <p>Enter what’s on hand to see how much to request. The ingredients and targets below are examples for the walkthrough.</p>
+        <p>Mark ingredients in stock or out of stock. Prepare a restock request for anything that’s out. These ingredients are examples for the walkthrough.</p>
         <form id="stock-form">
           <div id="stock-list"></div>
           <button class="primary" type="submit">Prepare restock request</button>

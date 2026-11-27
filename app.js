@@ -4,8 +4,8 @@ const meals = [
   { id: 'falafel', name: 'Falafel', price: 500 }
 ];
 const samples = [
-  { id: 1, name: 'Maya T.', meal: 'burger', payment: 'unpaid', collected: false },
-  { id: 2, name: 'Ren S.', meal: 'shawarma', payment: 'paid', collected: true },
+  { id: 1, name: 'Maya T.', items: [{ meal: 'burger', quantity: 2 }, { meal: 'falafel', quantity: 1 }], payment: 'unpaid', collected: false },
+  { id: 2, name: 'Ren S.', meal: 'shawarma', payment: 'paid', collected: false },
   { id: 3, name: 'Alex K.', meal: 'falafel', payment: 'later', collected: true }
 ];
 const paymentLabels = { unpaid: 'Cash due', paid: 'Cash received', later: 'Pay later' };
@@ -13,17 +13,25 @@ const storageKey = 'canteenos-lunch-notepad-v1';
 const $ = id => document.getElementById(id);
 const money = price => '¥' + price.toLocaleString('en-JP');
 const mealFor = id => meals.find(meal => meal.id === id);
-let orders = structuredClone(samples);
-let selected = null;
+function normalizeOrder(order) {
+  const items = order.items ?? [{ meal: order.meal, quantity: 1 }];
+  return { ...order, items };
+}
+
+const totalFor = order => order.items.reduce((total, item) => total + mealFor(item.meal).price * item.quantity, 0);
+const itemsText = order => order.items.map(item => item.quantity + ' × ' + mealFor(item.meal).name).join(', ');
+let orders = samples.map(normalizeOrder);
 let lastOrder = null;
 
 try {
   const saved = JSON.parse(localStorage.getItem(storageKey));
   if (Array.isArray(saved) && saved.length && saved.every(order =>
     order && Number.isSafeInteger(order.id) && typeof order.name === 'string' &&
-    mealFor(order.meal) && Object.hasOwn(paymentLabels, order.payment) &&
+    normalizeOrder(order).items.length > 0 &&
+    normalizeOrder(order).items.every(item => mealFor(item.meal) && Number.isSafeInteger(item.quantity) && item.quantity > 0 && item.quantity <= 99) &&
+    Object.hasOwn(paymentLabels, order.payment) &&
     typeof order.collected === 'boolean'
-  )) orders = saved;
+  )) orders = saved.map(normalizeOrder);
 } catch { /* Storage is optional for the walkthrough. */ }
 
 function save() {
@@ -47,34 +55,46 @@ function show(view) {
 }
 
 for (const meal of meals) {
-  const label = document.createElement('label');
-  label.className = 'meal';
-  label.innerHTML = '<input type="radio" name="meal" required value="' + meal.id + '"><strong>' +
-    meal.name + '</strong><span class="money">' + money(meal.price) + '</span>';
-  $('menu').append(label);
+  const row = document.createElement('tr');
+  row.innerHTML = '<td>' + meal.name + '</td><td>' + money(meal.price) +
+    '</td><td><input class="qty" aria-label="' + meal.name + ' quantity" type="number" min="0" max="99" step="1" value="0" data-meal="' +
+    meal.id + '"></td><td id="amount-' + meal.id + '">¥0</td>';
+  $('menu').append(row);
+}
+
+function cartItems() {
+  return Array.from($('menu').querySelectorAll('input')).filter(input => input.valueAsNumber > 0)
+    .map(input => ({ meal: input.dataset.meal, quantity: input.valueAsNumber }));
 }
 
 function updateSelection() {
-  const input = $('order-form').querySelector('input[name=meal]:checked');
-  const meal = mealFor(input?.value);
-  $('selection').firstElementChild.textContent = meal?.name ?? 'Choose a meal';
-  $('selection').lastElementChild.textContent = meal ? money(meal.price) : '—';
+  const items = cartItems();
+  const total = totalFor({ items });
+  $('total').textContent = money(total);
+  $('review').disabled = !total || !$('order-form').checkValidity() && !$('choose').hidden;
+  for (const meal of meals) {
+    const quantity = items.find(item => item.meal === meal.id)?.quantity ?? 0;
+    $('amount-' + meal.id).textContent = money(quantity * meal.price);
+  }
+  $('selection').firstElementChild.textContent = items.length ? itemsText({ items }) : 'Choose your meals';
+  $('selection').lastElementChild.textContent = items.length ? money(totalFor({ items })) : '—';
+  $('cart-feedback').textContent = '';
 }
 
 function updateReceipt() {
   const order = orders.find(entry => entry.id === lastOrder);
   if (!order) return;
-  const meal = mealFor(order.meal);
-  $('receipt-name').textContent = order.name + ' · ' + meal.name;
-  $('receipt-price').textContent = money(meal.price);
+  $('receipt-name').textContent = order.name + ' · ' + itemsText(order);
+  $('receipt-price').textContent = money(totalFor(order));
   $('receipt-payment').textContent = order.payment === 'unpaid'
-    ? 'Staff will call your name. Pay ' + money(meal.price) + ' in cash when you get your meal.'
+    ? 'Staff will call your name. Pay ' + money(totalFor(order)) + ' in cash when you get your meal.'
     : paymentLabels[order.payment] + (order.collected ? ' · Meal collected.' : ' · Waiting for pickup.');
 }
 
 function resetForm() {
   lastOrder = null;
   $('order-form').reset();
+  reviewMode(false);
   $("student-name").setCustomValidity("");
 
   $('order-form').hidden = false;
@@ -82,10 +102,28 @@ function resetForm() {
   updateSelection();
 }
 
-$('menu').addEventListener('change', updateSelection);
+function reviewMode(active) {
+  $('choose').hidden = active;
+  $('review-panel').hidden = !active;
+  $('student-name').disabled = !active;
+}
+
+$('review').onclick = () => {
+  reviewMode(true);
+  $('student-name').focus();
+};
+$('edit').onclick = () => {
+  reviewMode(false);
+  $('menu').querySelector('input').focus();
+};
+$('menu').addEventListener('input', updateSelection);
 $('student-name').addEventListener('input', event => event.target.setCustomValidity(''));
 $('order-form').addEventListener('submit', event => {
   event.preventDefault();
+  if ($('review-panel').hidden) {
+    if (!$('review').disabled) $('review').click();
+    return;
+  }
   const field = $('student-name');
   const name = field.value.trim();
   if (!name) {
@@ -93,11 +131,15 @@ $('order-form').addEventListener('submit', event => {
     field.reportValidity();
     return;
   }
-  const meal = mealFor(new FormData(event.currentTarget).get('meal'));
-  if (!meal || lastOrder !== null) return;
+  const items = cartItems();
+  if (lastOrder !== null) return;
+  if (!items.length) {
+    $('cart-feedback').textContent = 'Choose at least one meal by setting its quantity above zero.';
+    $('menu').querySelector('input').focus();
+    return;
+  }
   lastOrder = Math.max(...orders.map(order => order.id)) + 1;
-  selected = lastOrder;
-  orders.unshift({ id: lastOrder, name, meal: meal.id, payment: 'unpaid', collected: false });
+  orders.unshift({ id: lastOrder, name, items, payment: 'unpaid', collected: false });
   save();
   updateReceipt();
   $('order-form').hidden = true;
@@ -105,49 +147,51 @@ $('order-form').addEventListener('submit', event => {
   $('receipt-title').focus();
 });
 
-function status(order) {
-  return '<span class="status ' + order.payment + '">' + paymentLabels[order.payment] + '</span>';
-}
-
 function renderStaff() {
   const query = $('search').value.trim().toLowerCase();
   const visible = orders.filter(order => order.name.toLowerCase().includes(query));
-  if (!visible.some(order => order.id === selected)) selected = null;
-  $('orders').replaceChildren();
-  if (!visible.length) $('orders').innerHTML = '<p class="empty">No matching names.</p>';
-  for (const order of visible) {
-    const meal = mealFor(order.meal);
-    const row = document.createElement('button');
-    row.type = 'button';
-    row.className = 'order-row';
-    row.dataset.order = order.id;
-    row.setAttribute('aria-pressed', String(order.id === selected));
-    row.innerHTML = '<span><b></b><small>' + meal.name + ' · ' + money(meal.price) +
-      '</small></span><span class="row-state">' + status(order) +
-      '<small>' + (order.collected ? 'Collected' : 'Waiting for pickup') + '</small></span>';
-    row.querySelector('b').textContent = order.name;
-    $('orders').append(row);
+  const board = $('orders');
+  board.replaceChildren();
+  for (const title of ['Check payment', 'Ready for pickup', 'Collected']) {
+    const lane = document.createElement('section');
+    lane.className = 'lane';
+    const heading = document.createElement('h2');
+    heading.textContent = title;
+    lane.append(heading);
+    for (const order of visible) {
+      const stage = order.collected ? 'Collected' : order.payment === 'unpaid' ? 'Check payment' : 'Ready for pickup';
+      if (stage !== title) continue;
+      const card = document.createElement('article');
+      card.className = 'ticket';
+      card.tabIndex = -1;
+      card.id = 'ticket-' + order.id;
+      for (const [tag, text] of [['strong', order.name], ['small', itemsText(order)], ['small', money(totalFor(order)) + ' · ' + paymentLabels[order.payment]]]) {
+        const line = document.createElement(tag);
+        line.textContent = text;
+        card.append(line);
+      }
+      function action(key, label, secondary = false) {
+        const button = document.createElement('button');
+        button.dataset.action = key;
+        button.dataset.ticket = order.id;
+        button.textContent = label;
+        if (secondary) button.className = 'secondary';
+        card.append(button);
+      }
+      if (order.payment !== 'paid') action('pay', 'Cash received · ' + money(totalFor(order)));
+      if (order.payment === 'unpaid' && !order.collected) action('later', 'Record approved pay later');
+      if (!order.collected && order.payment !== 'unpaid') action('collect', 'Mark collected');
+      if (order.payment === 'paid') action('unpay', 'Undo cash tick', true);
+      lane.append(card);
+    }
+    if (lane.childElementCount === 1) {
+      const empty = document.createElement('p');
+      empty.className = 'note';
+      empty.textContent = query ? 'No matching slips.' : 'No slips here.';
+      lane.append(empty);
+    }
+    board.append(lane);
   }
-  const order = visible.find(entry => entry.id === selected);
-  const detail = $('detail');
-  if (!order) {
-    detail.innerHTML = '<p>Choose a name from the notepad to check payment and pickup.</p>';
-    return;
-  }
-  const meal = mealFor(order.meal);
-  const paymentAction = order.payment === 'paid'
-    ? '<button class="quiet" data-action="unpay">Undo cash tick</button>'
-    : '<button class="primary" data-action="pay">Tick cash received · ' + money(meal.price) + '</button>';
-  const exception = order.payment === 'unpaid' && !order.collected
-    ? '<details><summary>Forgot their money?</summary><p>If the coordinator approves, keep this order on the list as pay later.</p><button class="outline" data-action="later">Record approved pay later</button></details>'
-    : '';
-  const collect = !order.collected && order.payment !== 'unpaid'
-    ? '<button class="outline" data-action="collect">Mark meal collected</button>'
-    : '';
-  detail.innerHTML = '<h3></h3><div class="line"><span>' + meal.name + '</span><strong>' + money(meal.price) +
-    '</strong></div>' + status(order) + '<p>' + (order.collected ? 'Meal collected.' : 'Waiting for pickup.') +
-    '</p><div class="actions">' + paymentAction + collect + exception + '</div>';
-  detail.querySelector('h3').textContent = order.name;
 }
 
 $('search').addEventListener('input', renderStaff);
@@ -162,15 +206,11 @@ document.addEventListener('click', event => {
   if (button.dataset.view) {
     if (button === $('receipt').querySelector('[data-view]')) {
       $('search').value = '';
-      selected = lastOrder;
     }
     show(button.dataset.view);
-  } else if (button.dataset.order) {
-    selected = Number(button.dataset.order);
-    renderStaff();
-    $('detail-title').focus();
+    if (button.closest('#receipt')) $('ticket-' + lastOrder)?.focus();
   } else if (button.dataset.action) {
-    const order = orders.find(entry => entry.id === selected);
+    const order = orders.find(entry => entry.id === Number(button.dataset.ticket));
     if (!order) return;
     const action = button.dataset.action;
     if (action === 'pay' && order.payment !== 'paid') {
@@ -182,11 +222,10 @@ document.addEventListener('click', event => {
     if (action === 'collect' && order.payment !== 'unpaid') order.collected = true;
     save();
     renderStaff();
-    $('detail-title').focus();
+    $('ticket-' + order.id).focus();
     announce(order.name + ' · ' + paymentLabels[order.payment] + (order.collected ? ' · Meal collected.' : ''));
   } else if (button.id === 'reset') {
-    orders = structuredClone(samples);
-    selected = null;
+    orders = samples.map(normalizeOrder);
     $('search').value = '';
     resetForm();
     save();
@@ -196,10 +235,10 @@ document.addEventListener('click', event => {
 });
 
 const demoIngredients = [
-  { name: 'Burger buns', meals: 'Chicken Burger', unit: 'buns', onHand: 8, target: 20 },
-  { name: 'Chicken patties', meals: 'Chicken Burger', unit: 'patties', onHand: 12, target: 20 },
-  { name: 'Flatbreads', meals: 'Shawarma', unit: 'flatbreads', onHand: 6, target: 15 },
-  { name: 'Chickpeas', meals: 'Falafel', unit: 'cans', onHand: 10, target: 10 }
+  { name: 'Burger buns', meals: 'Chicken Burger' },
+  { name: 'Chicken patties', meals: 'Chicken Burger' },
+  { name: 'Flatbreads', meals: 'Shawarma' },
+  { name: 'Chickpeas', meals: 'Falafel' }
 ];
 
 const stockForm = $('stock-form');
@@ -207,41 +246,28 @@ const stockRows = demoIngredients.map((ingredient, index) => {
   const row = document.createElement('div');
   row.className = 'stock-row';
   row.innerHTML = '<div><strong>' + ingredient.name + '</strong><small>' + ingredient.meals +
-    '</small><small>Target ' + ingredient.target + ' ' + ingredient.unit + '</small></div>' +
-    '<label class="stock-count" for="stock-' + index + '">On hand<input id="stock-' + index +
-    '" aria-label="' + ingredient.name + ' on hand (' + ingredient.unit + ')" type="number" required min="0" max="9999" step="1" value="' +
-    ingredient.onHand + '"></label><output for="stock-' + index + '"></output>';
+    '</small></div><label class="visually-hidden" for="stock-' + index + '">' + ingredient.name +
+    ' availability</label><select id="stock-' + index + '"><option value="in">In stock</option><option value="out">Out of stock</option></select>';
   $('stock-list').append(row);
-  return { ingredient, input: row.querySelector('input'), output: row.querySelector('output') };
+  return { ingredient, input: row.querySelector('select') };
 });
 
-function shortage({ ingredient, input }) {
-  return input.validity.valid ? Math.max(0, ingredient.target - input.valueAsNumber) : null;
-}
-
 function updateStock() {
-  for (const row of stockRows) {
-    const needed = shortage(row);
-    row.output.textContent = needed === null ? 'Check count' : needed ? needed + ' needed' : 'Enough';
-    row.output.className = 'status ' + (needed === 0 ? 'paid' : 'unpaid');
-  }
+  for (const row of stockRows) row.input.className = row.input.value === 'in' ? 'stock-in' : 'stock-out';
   $('request').hidden = true;
   $('stock-feedback').textContent = '';
   $('copy-feedback').textContent = '';
 }
 
-stockForm.addEventListener('input', updateStock);
+stockForm.addEventListener('change', updateStock);
 stockForm.addEventListener('submit', event => {
   event.preventDefault();
-  const lines = stockRows.flatMap(row => {
-    const needed = shortage(row);
-    return needed ? ['- ' + row.ingredient.name + ': ' + needed + ' ' + row.ingredient.unit] : [];
-  });
+  const lines = stockRows.filter(row => row.input.value === 'out').map(row => '- ' + row.ingredient.name);
   if (!lines.length) {
-    $('stock-feedback').textContent = 'All ingredients meet their targets. No restock needed.';
+    $('stock-feedback').textContent = 'Everything is in stock. No restock needed.';
     return;
   }
-  $('request-text').value = ['Canteen restock request (demo)', 'Please order the following:', ...lines].join('\n');
+  $('request-text').value = ['Canteen restock request (demo)', 'We are out of these ingredients. Please arrange a restock:', ...lines].join('\n');
   $('request').hidden = false;
   $('request-text').focus();
 });
