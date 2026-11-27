@@ -1,5 +1,5 @@
 const meals = [
-  { id: 'burger', name: 'Chicken Burger', price: 600 },
+  { id: 'burger', name: 'Chicken Burger', price: 500 },
   { id: 'shawarma', name: 'Shawarma', price: 500 },
   { id: 'falafel', name: 'Falafel', price: 500 }
 ];
@@ -13,14 +13,17 @@ const storageKey = 'canteenos-lunch-notepad-v1';
 const $ = id => document.getElementById(id);
 const money = price => '¥' + price.toLocaleString('en-JP');
 const mealFor = id => meals.find(meal => meal.id === id);
-function normalizeOrder(order) {
+function normalizeOrder(order, legacyPrices = false) {
   const items = order.items ?? [{ meal: order.meal, quantity: 1 }];
-  return { ...order, items };
+  return { ...order, items: items.map(item => ({
+    ...item,
+    unitPrice: item.unitPrice ?? (legacyPrices && item.meal === 'burger' ? 600 : mealFor(item.meal).price)
+  })) };
 }
 
-const totalFor = order => order.items.reduce((total, item) => total + mealFor(item.meal).price * item.quantity, 0);
+const totalFor = order => order.items.reduce((total, item) => total + (item.unitPrice ?? mealFor(item.meal).price) * item.quantity, 0);
 const itemsText = order => order.items.map(item => item.quantity + ' × ' + mealFor(item.meal).name).join(', ');
-let orders = samples.map(normalizeOrder);
+let orders = samples.map(order => normalizeOrder(order));
 let lastOrder = null;
 
 try {
@@ -31,7 +34,7 @@ try {
     normalizeOrder(order).items.every(item => mealFor(item.meal) && Number.isSafeInteger(item.quantity) && item.quantity > 0 && item.quantity <= 99) &&
     Object.hasOwn(paymentLabels, order.payment) &&
     typeof order.collected === 'boolean'
-  )) orders = saved.map(normalizeOrder);
+  )) orders = saved.map(order => normalizeOrder(order, true));
 } catch { /* Storage is optional for the walkthrough. */ }
 
 function save() {
@@ -139,7 +142,7 @@ $('order-form').addEventListener('submit', event => {
     return;
   }
   lastOrder = Math.max(...orders.map(order => order.id)) + 1;
-  orders.unshift({ id: lastOrder, name, items, payment: 'unpaid', collected: false });
+  orders.unshift(normalizeOrder({ id: lastOrder, name, items, payment: 'unpaid', collected: false }));
   save();
   updateReceipt();
   $('order-form').hidden = true;
@@ -225,7 +228,7 @@ document.addEventListener('click', event => {
     $('ticket-' + order.id).focus();
     announce(order.name + ' · ' + paymentLabels[order.payment] + (order.collected ? ' · Meal collected.' : ''));
   } else if (button.id === 'reset') {
-    orders = samples.map(normalizeOrder);
+    orders = samples.map(order => normalizeOrder(order));
     $('search').value = '';
     resetForm();
     save();
