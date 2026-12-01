@@ -58,12 +58,26 @@ function show(view) {
 }
 
 for (const meal of meals) {
-  const row = document.createElement('tr');
-  row.innerHTML = '<td>' + meal.name + '</td><td>' + money(meal.price) +
-    '</td><td><input class="qty" aria-label="' + meal.name + ' quantity" type="number" min="0" max="99" step="1" value="0" data-meal="' +
-    meal.id + '"></td><td id="amount-' + meal.id + '">¥0</td>';
+  const row = document.createElement('li');
+  row.className = 'meal-row';
+  row.innerHTML = `
+    <div class="meal-info"><strong>${meal.name}</strong><span>${money(meal.price)} each</span></div>
+    <div class="stepper" role="group" aria-label="${meal.name} portions">
+      <button type="button" data-step="-1" aria-label="Remove one ${meal.name}" aria-disabled="true">−</button>
+      <input class="qty" aria-label="${meal.name} quantity" type="number" min="0" max="99" value="0" data-meal="${meal.id}" readonly tabindex="-1">
+      <button type="button" data-step="1" aria-label="Add one ${meal.name}">+</button>
+    </div>`;
   $('menu').append(row);
 }
+
+$('menu').addEventListener('click', event => {
+  const button = event.target.closest('[data-step]');
+  if (!button || button.getAttribute('aria-disabled') === 'true') return;
+  const quantity = button.parentElement.querySelector('input');
+  quantity.valueAsNumber += Number(button.dataset.step);
+  updateSelection();
+  announce(mealFor(quantity.dataset.meal).name + ': ' + quantity.value + '. Total ' + $('total').textContent);
+});
 
 function cartItems() {
   return Array.from($('menu').querySelectorAll('input')).filter(input => input.valueAsNumber > 0)
@@ -74,10 +88,11 @@ function updateSelection() {
   const items = cartItems();
   const total = totalFor({ items });
   $('total').textContent = money(total);
-  $('review').disabled = !total || !$('order-form').checkValidity() && !$('choose').hidden;
-  for (const meal of meals) {
-    const quantity = items.find(item => item.meal === meal.id)?.quantity ?? 0;
-    $('amount-' + meal.id).textContent = money(quantity * meal.price);
+  $('review').disabled = total === 0;
+  for (const quantity of $('menu').querySelectorAll('.qty')) {
+    const stepper = quantity.parentElement;
+    stepper.firstElementChild.setAttribute('aria-disabled', String(quantity.valueAsNumber === 0));
+    stepper.lastElementChild.setAttribute('aria-disabled', String(quantity.valueAsNumber === Number(quantity.max)));
   }
   $('selection').firstElementChild.textContent = items.length ? itemsText({ items }) : 'Choose your meals';
   $('selection').lastElementChild.textContent = items.length ? money(totalFor({ items })) : '—';
@@ -117,9 +132,8 @@ $('review').onclick = () => {
 };
 $('edit').onclick = () => {
   reviewMode(false);
-  $('menu').querySelector('input').focus();
+  $('menu').querySelector('[data-step="1"]').focus();
 };
-$('menu').addEventListener('input', updateSelection);
 $('student-name').addEventListener('input', event => event.target.setCustomValidity(''));
 $('order-form').addEventListener('submit', event => {
   event.preventDefault();
@@ -137,8 +151,8 @@ $('order-form').addEventListener('submit', event => {
   const items = cartItems();
   if (lastOrder !== null) return;
   if (!items.length) {
-    $('cart-feedback').textContent = 'Choose at least one meal by setting its quantity above zero.';
-    $('menu').querySelector('input').focus();
+    $('cart-feedback').textContent = 'Add at least one meal.';
+    $('menu').querySelector('[data-step="1"]').focus();
     return;
   }
   lastOrder = Math.max(...orders.map(order => order.id)) + 1;
@@ -173,18 +187,26 @@ function renderStaff() {
         line.textContent = text;
         card.append(line);
       }
-      function action(key, label, secondary = false) {
+      function action(key, label, container) {
         const button = document.createElement('button');
+        button.type = 'button';
         button.dataset.action = key;
         button.dataset.ticket = order.id;
         button.textContent = label;
-        if (secondary) button.className = 'secondary';
-        card.append(button);
+        if (container === card) button.className = 'primary';
+        container.append(button);
       }
-      if (order.payment !== 'paid') action('pay', 'Cash received · ' + money(totalFor(order)));
-      if (order.payment === 'unpaid' && !order.collected) action('later', 'Record approved pay later');
-      if (!order.collected && order.payment !== 'unpaid') action('collect', 'Mark collected');
-      if (order.payment === 'paid') action('unpay', 'Undo cash tick', true);
+
+      const ready = !order.collected && order.payment !== 'unpaid';
+      if (ready) action('collect', 'Mark collected', card);
+      else if (order.payment !== 'paid') action('pay', 'Record cash received', card);
+
+      const options = document.createElement('details');
+      options.innerHTML = '<summary>More options</summary>';
+      if (order.payment === 'paid') action('unpay', 'Undo cash tick', options);
+      if (order.payment === 'unpaid' && !order.collected) action('later', 'Record approved pay later', options);
+      if (ready && order.payment === 'later') action('pay', 'Record cash received', options);
+      if (options.childElementCount > 1) card.append(options);
       lane.append(card);
     }
     if (lane.childElementCount === 1) {
@@ -200,7 +222,7 @@ function renderStaff() {
 $('search').addEventListener('input', renderStaff);
 $('new-order').addEventListener('click', () => {
   resetForm();
-  $('menu').querySelector('input').focus();
+  $('menu').querySelector('[data-step="1"]').focus();
 });
 
 document.addEventListener('click', event => {
