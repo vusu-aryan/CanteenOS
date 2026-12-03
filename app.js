@@ -9,6 +9,9 @@ const samples = [
   { id: 3, name: 'Alex K.', meal: 'falafel', payment: 'later', collected: true }
 ];
 const paymentLabels = { unpaid: 'Cash due', paid: 'Cash received', later: 'Pay later' };
+const maxPortionsPerMeal = 10;
+// Keep older orders readable even if they exceeded today's order limit.
+const maxSavedPortionsPerMeal = 99;
 const storageKey = 'canteenos-lunch-notepad-v1';
 const $ = id => document.getElementById(id);
 const money = price => '¥' + price.toLocaleString('en-JP');
@@ -31,7 +34,7 @@ try {
   if (Array.isArray(saved) && saved.length && saved.every(order =>
     order && Number.isSafeInteger(order.id) && typeof order.name === 'string' &&
     normalizeOrder(order).items.length > 0 &&
-    normalizeOrder(order).items.every(item => mealFor(item.meal) && Number.isSafeInteger(item.quantity) && item.quantity > 0 && item.quantity <= 99) &&
+    normalizeOrder(order).items.every(item => mealFor(item.meal) && Number.isSafeInteger(item.quantity) && item.quantity > 0 && item.quantity <= maxSavedPortionsPerMeal) &&
     Object.hasOwn(paymentLabels, order.payment) &&
     typeof order.collected === 'boolean'
   )) orders = saved.map(order => normalizeOrder(order, true));
@@ -64,7 +67,7 @@ for (const meal of meals) {
     <div class="meal-info"><strong>${meal.name}</strong><span>${money(meal.price)} each</span></div>
     <div class="stepper" role="group" aria-label="${meal.name} portions">
       <button type="button" data-step="-1" aria-label="Remove one ${meal.name}" aria-disabled="true">−</button>
-      <input class="qty" aria-label="${meal.name} quantity" type="number" min="0" max="99" value="0" data-meal="${meal.id}" readonly tabindex="-1">
+      <input class="qty" aria-label="${meal.name} quantity" type="number" min="0" max="${maxPortionsPerMeal}" value="0" data-meal="${meal.id}" readonly tabindex="-1">
       <button type="button" data-step="1" aria-label="Add one ${meal.name}">+</button>
     </div>`;
   $('menu').append(row);
@@ -198,7 +201,7 @@ function renderStaff() {
       }
 
       const ready = !order.collected && order.payment !== 'unpaid';
-      if (ready) action('collect', 'Mark collected', card);
+      if (ready) action('collect', 'Mark meal collected', card);
       else if (order.payment !== 'paid') action('pay', 'Record cash received', card);
 
       const options = document.createElement('details');
@@ -255,7 +258,7 @@ document.addEventListener('click', event => {
     resetForm();
     save();
     show('student');
-    announce('Demo reset.');
+    announce('Canteen data reset.');
   }
 });
 
@@ -292,7 +295,7 @@ stockForm.addEventListener('submit', event => {
     $('stock-feedback').textContent = 'Everything is in stock. No restock needed.';
     return;
   }
-  $('request-text').value = ['Canteen restock request (demo)', 'We are out of these ingredients. Please arrange a restock:', ...lines].join('\n');
+  $('request-text').value = ['Canteen restock request', 'We are out of these ingredients. Please arrange a restock:', ...lines].join('\n');
   $('request').hidden = false;
   $('request-text').focus();
 });
